@@ -104,8 +104,6 @@ class PSMReachEnvCfg(ReachEnvCfg):
             ),
         )
         # set the scale of the visualization markers to (0.01, 0.01, 0.01)
-        self.commands.ee_1_pose.goal_pose_visualizer_cfg.markers["frame"].scale = (0.01, 0.01, 0.01)
-        self.commands.ee_1_pose.current_pose_visualizer_cfg.markers["frame"].scale = (0.01, 0.01, 0.01)
 
         self.commands.ee_2_pose = mdp.UniformPoseCommandCfg(
             asset_name="robot_2",
@@ -122,8 +120,6 @@ class PSMReachEnvCfg(ReachEnvCfg):
             ),
         )
         # set the scale of the visualization markers to (0.01, 0.01, 0.01)
-        self.commands.ee_2_pose.goal_pose_visualizer_cfg.markers["frame"].scale = (0.01, 0.01, 0.01)
-        self.commands.ee_2_pose.current_pose_visualizer_cfg.markers["frame"].scale = (0.01, 0.01, 0.01)
 
         self.events.reset_robot_1_joints = EventTerm(
             func=mdp.reset_joints_by_scale,

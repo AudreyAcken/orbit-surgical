@@ -22,11 +22,12 @@ parser.add_argument(
 parser.add_argument("--num_envs", type=int, default=None, help="Number of environments to simulate.")
 parser.add_argument("--task", type=str, default=None, help="Name of the task.")
 parser.add_argument("--seed", type=int, default=None, help="Seed used for the environment")
+parser.add_argument("--device", type=str, default="cuda:0", help="Device to use for simulation (cpu, cuda:0, etc).")
 # append RSL-RL cli arguments
 cli_args.add_rsl_rl_args(parser)
 # append AppLauncher cli args
 AppLauncher.add_app_launcher_args(parser)
-args_cli = parser.parse_args()
+args_cli, _ = parser.parse_known_args()
 
 # launch omniverse app
 app_launcher = AppLauncher(args_cli)
@@ -55,8 +56,9 @@ import orbit.surgical.tasks  # noqa: F401
 def main():
     """Play with RSL-RL agent."""
     # parse configuration
+    use_gpu = args_cli.device != "cpu"
     env_cfg = parse_env_cfg(
-        args_cli.task, device=args_cli.device, num_envs=args_cli.num_envs, use_fabric=not args_cli.disable_fabric
+        args_cli.task, use_gpu=use_gpu, num_envs=args_cli.num_envs, use_fabric=not args_cli.disable_fabric
     )
     agent_cfg: RslRlOnPolicyRunnerCfg = cli_args.parse_rsl_rl_cfg(args_cli.task, args_cli)
 

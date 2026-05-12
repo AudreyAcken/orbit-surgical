@@ -18,10 +18,11 @@ parser.add_argument(
 )
 parser.add_argument("--num_envs", type=int, default=None, help="Number of environments to simulate.")
 parser.add_argument("--task", type=str, default=None, help="Name of the task.")
+parser.add_argument("--device", type=str, default="cuda:0", help="Device to use for simulation (cpu, cuda:0, etc).")
 # append AppLauncher cli args
 AppLauncher.add_app_launcher_args(parser)
 # parse the arguments
-args_cli = parser.parse_args()
+args_cli, _ = parser.parse_known_args()
 
 # launch omniverse app
 app_launcher = AppLauncher(args_cli)
@@ -41,8 +42,9 @@ import orbit.surgical.tasks  # noqa: F401
 def main():
     """Random actions agent with Isaac Lab environment."""
     # create environment configuration
+    use_gpu = args_cli.device != "cpu"
     env_cfg = parse_env_cfg(
-        args_cli.task, device=args_cli.device, num_envs=args_cli.num_envs, use_fabric=not args_cli.disable_fabric
+        args_cli.task, use_gpu=use_gpu, num_envs=args_cli.num_envs, use_fabric=not args_cli.disable_fabric
     )
     # create environment
     env = gym.make(args_cli.task, cfg=env_cfg)

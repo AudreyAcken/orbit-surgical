@@ -20,6 +20,7 @@ parser.add_argument("--num_envs", type=int, default=1, help="Number of environme
 parser.add_argument("--teleop_device", type=str, default="keyboard", help="Device for interacting with environment")
 parser.add_argument("--task", type=str, default=None, help="Name of the task.")
 parser.add_argument("--sensitivity", type=float, default=1.0, help="Sensitivity factor.")
+parser.add_argument("--device", type=str, default="cuda:0", help="Device to use for simulation (cpu, cuda:0, etc).")
 # append AppLauncher cli args
 AppLauncher.add_app_launcher_args(parser)
 # parse the arguments
@@ -87,8 +88,9 @@ def process_actions(teleop_interface, env, is_dual) -> torch.Tensor:
 def main():
     """Running keyboard teleoperation with Isaac Lab manipulation environment."""
     # parse configuration
+    use_gpu = args_cli.device != "cpu"
     env_cfg = parse_env_cfg(
-        args_cli.task, device=args_cli.device, num_envs=args_cli.num_envs, use_fabric=not args_cli.disable_fabric
+        args_cli.task, use_gpu=use_gpu, num_envs=args_cli.num_envs, use_fabric=not args_cli.disable_fabric
     )
     # modify configuration
     env_cfg.terminations.time_out = None
