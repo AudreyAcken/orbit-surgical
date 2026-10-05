@@ -15,6 +15,19 @@
 ORBIT-Surgical is a physics-based surgical robot simulation framework with photorealistic rendering in NVIDIA Omniverse. ORBIT-Surgical leverages GPU parallelization to train reinforcement learning and imitation learning algorithms to facilitate study of robot learning to augment human surgical skills. ORBIT-Surgical is built upon [NVIDIA Isaac Sim](https://docs.omniverse.nvidia.com/isaacsim/latest/overview.html) to leverage the latest simulation capabilities for photo-realistic scenes and fast and accurate simulation.
 
 
+## Audrey's needle-lift experiments
+
+This fork adds RGB policies, privileged-teacher distillation, and a gripper-contact
+observation variant to ORBIT-Surgical. The recent needle-lift workflow includes
+RGB layout and target-command fixes, matched joint/IK controls, checkpoint metadata,
+image checks, evaluation JSON, and episode recording.
+
+The tested setup uses Isaac Sim 4.2 / Isaac Lab 1.4.
+The upstream installation instructions below describe an older setup.
+
+Historical figures are preserved in `paper/legacy/`; their original evaluation logs have not been recovered.
+No current state-of-the-art or reproduced paper result is claimed.
+
 ## Setup
 
 ### Basic Setup

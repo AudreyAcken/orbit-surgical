@@ -1,0 +1,9 @@
+{
+  "status": "historical_unverified",
+  "provenance": "Constants formerly embedded in plot_results.py; originating checkpoints and evaluation logs have not been recovered.",
+  "models": ["Privileged MLP", "CNN PPO", "Distillation"],
+  "lift_success_pct": [98.0, 4.0, 68.0],
+  "mean_lift_steps": [76.6, 2.8, 24.7],
+  "mean_return": [43.48, 10.90, 14.85],
+  "std_return": [12.35, 5.68, 16.54]
+}

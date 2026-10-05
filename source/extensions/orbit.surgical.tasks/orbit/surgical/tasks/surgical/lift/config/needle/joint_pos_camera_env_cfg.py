@@ -19,11 +19,10 @@ class CameraObservationsCfg:
 
     @configclass
     class PolicyCfg(ObsGroup):
-        # Proprioceptive — available on real robot
         joint_pos = ObsTerm(func=mdp.joint_pos_rel)
         joint_vel = ObsTerm(func=mdp.joint_vel_rel)
         actions = ObsTerm(func=mdp.last_action)
-        # RGB image — replaces privileged object_position and target_object_position
+        target_object_position = ObsTerm(func=mdp.generated_commands, params={"command_name": "object_pose"})
         rgb = ObsTerm(func=mdp.rgb_image, params={"camera_name": "tiled_camera"})
 
         def __post_init__(self):
@@ -35,13 +34,11 @@ class CameraObservationsCfg:
 
 @configclass
 class NeedleLiftCameraEnvCfg(NeedleLiftEnvCfg):
-    """Needle lift env with depth camera observation instead of privileged state."""
+    """Needle lift env with RGB observations instead of privileged object position."""
 
     def __post_init__(self):
         super().__post_init__()
 
-        # Camera at eye=(0.15, 0.15, 0.35) looking at (0, 0, 0) — ~58 deg down.
-        # Quaternion computed by lookat_to_quat_world (see compute_camera_quat.py).
         self.scene.tiled_camera = TiledCameraCfg(
             prim_path="{ENV_REGEX_NS}/Camera",
             offset=TiledCameraCfg.OffsetCfg(
@@ -60,7 +57,6 @@ class NeedleLiftCameraEnvCfg(NeedleLiftEnvCfg):
             height=128,
         )
 
-        # Replace privileged observations with camera-based observations
         self.observations = CameraObservationsCfg()
 
 

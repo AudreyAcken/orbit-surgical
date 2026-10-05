@@ -9,13 +9,16 @@ from omni.isaac.lab.app import AppLauncher
 sys.path.insert(0, "source/standalone/workflows/rsl_rl")
 import cli_args  # isort: skip
 
+sys.path.insert(0, "source/standalone/workflows/visual_policy")
+from experiment import add_experiment_args, configure_experiment, save_metadata, check_checkpoint
+
 parser = argparse.ArgumentParser(description="Train needle lift with RGB CNN policy.")
 parser.add_argument("--disable_fabric", action="store_true", default=False)
 parser.add_argument("--num_envs", type=int, default=None)
 parser.add_argument("--task", type=str, default="Isaac-Lift-Needle-PSM-Camera-v0")
 parser.add_argument("--seed", type=int, default=None)
 parser.add_argument("--max_iterations", type=int, default=None)
-parser.add_argument("--device", type=str, default="cuda:0")
+add_experiment_args(parser)
 cli_args.add_rsl_rl_args(parser)
 AppLauncher.add_app_launcher_args(parser)
 args_cli, _ = parser.parse_known_args()
@@ -44,7 +47,7 @@ from omni.isaac.lab_tasks.utils.wrappers.rsl_rl import RslRlOnPolicyRunnerCfg, R
 
 import orbit.surgical.tasks  # noqa: F401
 
-# Inject custom class into rsl_rl's namespace so eval("ActorCriticCNN") resolves correctly.
+
 sys.path.insert(0, "source/standalone/workflows/visual_policy")
 from networks.actor_critic_cnn import ActorCriticCNN
 _runner_mod.ActorCriticCNN = ActorCriticCNN
@@ -56,15 +59,17 @@ torch.backends.cudnn.benchmark = False
 
 
 def main():
-    use_gpu = args_cli.device != "cpu"
     env_cfg: ManagerBasedRLEnvCfg = parse_env_cfg(
-        args_cli.task, use_gpu=use_gpu, num_envs=args_cli.num_envs, use_fabric=not args_cli.disable_fabric
+        args_cli.task, device=args_cli.device, num_envs=args_cli.num_envs, use_fabric=not args_cli.disable_fabric
     )
     agent_cfg: RslRlOnPolicyRunnerCfg = cli_args.parse_rsl_rl_cfg(args_cli.task, args_cli)
+    configure_experiment(env_cfg, args_cli)
+    env_cfg.seed = agent_cfg.seed
+    agent_cfg.device = args_cli.device
     agent_cfg.experiment_name = "needle_lift_rgb_cnn"
 
-    # Override policy class and image-aware hyperparameters.
-    # Lighter CNN to fit within GPU memory alongside Isaac Sim camera rendering.
+
+
     agent_cfg.policy.class_name = "ActorCriticCNN"
     agent_cfg.policy.img_height = 128
     agent_cfg.policy.img_width = 128
@@ -73,14 +78,15 @@ def main():
     agent_cfg.policy.cnn_output_dim = 128
     agent_cfg.policy.actor_hidden_dims = [256, 128, 64]
     agent_cfg.policy.critic_hidden_dims = [256, 128, 64]
-    # More mini-batches = smaller image tensors per update step = less peak VRAM.
+
     agent_cfg.algorithm.num_mini_batches = 16
 
     log_root_path = os.path.abspath(os.path.join("logs", "rsl_rl", agent_cfg.experiment_name))
     log_dir = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     if agent_cfg.run_name:
         log_dir += f"_{agent_cfg.run_name}"
-    log_dir = os.path.join(log_root_path, log_dir)
+    log_dir = args_cli.log_dir or os.path.join(log_root_path, log_dir)
+    save_metadata(log_dir, args_cli, agent_cfg.seed)
 
     if args_cli.max_iterations:
         agent_cfg.max_iterations = args_cli.max_iterations
@@ -94,6 +100,7 @@ def main():
     if agent_cfg.resume:
         resume_path = get_checkpoint_path(log_root_path, agent_cfg.load_run, agent_cfg.load_checkpoint)
         print(f"[INFO]: Loading model checkpoint from: {resume_path}")
+        check_checkpoint(resume_path, args_cli)
         runner.load(resume_path)
 
     env.seed(agent_cfg.seed)

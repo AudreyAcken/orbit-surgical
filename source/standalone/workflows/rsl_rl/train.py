@@ -16,6 +16,10 @@ import cli_args  # isort: skip
 
 
 # add argparse arguments
+import sys
+sys.path.insert(0, "source/standalone/workflows/visual_policy")
+from experiment import add_experiment_args, configure_experiment, save_metadata, check_checkpoint
+
 parser = argparse.ArgumentParser(description="Train an RL agent with RSL-RL.")
 parser.add_argument("--video", action="store_true", default=False, help="Record videos during training.")
 parser.add_argument("--video_length", type=int, default=200, help="Length of the recorded video (in steps).")
@@ -27,8 +31,8 @@ parser.add_argument("--num_envs", type=int, default=None, help="Number of enviro
 parser.add_argument("--task", type=str, default=None, help="Name of the task.")
 parser.add_argument("--seed", type=int, default=None, help="Seed used for the environment")
 parser.add_argument("--max_iterations", type=int, default=None, help="RL Policy training iterations.")
-parser.add_argument("--device", type=str, default="cuda:0", help="Device to use for simulation (cpu, cuda:0, etc).")
 # append RSL-RL cli arguments
+add_experiment_args(parser)
 cli_args.add_rsl_rl_args(parser)
 # append AppLauncher cli args
 AppLauncher.add_app_launcher_args(parser)
@@ -69,11 +73,13 @@ torch.backends.cudnn.benchmark = False
 def main():
     """Train with RSL-RL agent."""
     # parse configuration
-    use_gpu = args_cli.device != "cpu"
     env_cfg: ManagerBasedRLEnvCfg = parse_env_cfg(
-        args_cli.task, use_gpu=use_gpu, num_envs=args_cli.num_envs, use_fabric=not args_cli.disable_fabric
+        args_cli.task, device=args_cli.device, num_envs=args_cli.num_envs, use_fabric=not args_cli.disable_fabric
     )
     agent_cfg: RslRlOnPolicyRunnerCfg = cli_args.parse_rsl_rl_cfg(args_cli.task, args_cli)
+    configure_experiment(env_cfg, args_cli)
+    env_cfg.seed = agent_cfg.seed
+    agent_cfg.device = args_cli.device
 
     # specify directory for logging experiments
     log_root_path = os.path.join("logs", "rsl_rl", agent_cfg.experiment_name)
@@ -83,7 +89,8 @@ def main():
     log_dir = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     if agent_cfg.run_name:
         log_dir += f"_{agent_cfg.run_name}"
-    log_dir = os.path.join(log_root_path, log_dir)
+    log_dir = args_cli.log_dir or os.path.join(log_root_path, log_dir)
+    save_metadata(log_dir, args_cli, agent_cfg.seed)
 
     # max iterations for training
     if args_cli.max_iterations:
@@ -115,6 +122,7 @@ def main():
         resume_path = get_checkpoint_path(log_root_path, agent_cfg.load_run, agent_cfg.load_checkpoint)
         print(f"[INFO]: Loading model checkpoint from: {resume_path}")
         # load previously trained model
+        check_checkpoint(resume_path, args_cli)
         runner.load(resume_path)
 
     # set seed of the environment

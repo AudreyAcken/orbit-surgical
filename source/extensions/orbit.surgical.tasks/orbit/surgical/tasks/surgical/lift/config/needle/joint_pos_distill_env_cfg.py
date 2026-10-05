@@ -8,7 +8,7 @@ from omni.isaac.lab.managers import ObservationTermCfg as ObsTerm
 from omni.isaac.lab.utils import configclass
 
 from orbit.surgical.tasks.surgical.lift import mdp
-from orbit.surgical.tasks.surgical.lift.config.needle.joint_pos_camera_env_cfg import NeedleLiftCameraEnvCfg
+from orbit.surgical.tasks.surgical.lift.config.needle.joint_pos_camera_env_cfg import CameraObservationsCfg, NeedleLiftCameraEnvCfg
 
 
 @configclass
@@ -19,17 +19,6 @@ class DistillObservationsCfg:
     - critic: privileged state (object + target position) + proprioception
       Must match the observation order of the teacher's training env (Isaac-Lift-Needle-PSM-v0).
     """
-
-    @configclass
-    class PolicyCfg(ObsGroup):
-        joint_pos = ObsTerm(func=mdp.joint_pos_rel)
-        joint_vel = ObsTerm(func=mdp.joint_vel_rel)
-        actions = ObsTerm(func=mdp.last_action)
-        rgb = ObsTerm(func=mdp.rgb_image, params={"camera_name": "tiled_camera"})
-
-        def __post_init__(self):
-            self.enable_corruption = False
-            self.concatenate_terms = True
 
     @configclass
     class CriticCfg(ObsGroup):
@@ -44,7 +33,7 @@ class DistillObservationsCfg:
             self.enable_corruption = False
             self.concatenate_terms = True
 
-    policy: PolicyCfg = PolicyCfg()
+    policy: CameraObservationsCfg.PolicyCfg = CameraObservationsCfg.PolicyCfg()
     critic: CriticCfg = CriticCfg()
 
 

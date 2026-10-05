@@ -93,12 +93,12 @@ class ActorCriticCNN(_Base):
         self._n_proprio_a = num_actor_obs - img_flat
         self._n_proprio_c = num_critic_obs - img_flat
 
-        # Actor: CNN encoder + projection + MLP
+
         cnn_a, flat_a = _cnn_encoder(img_channels, cnn_channels, img_height, img_width)
         self.actor_cnn = nn.Sequential(cnn_a, nn.Linear(flat_a, cnn_output_dim), copy.deepcopy(act))
         self.actor_mlp = _mlp(cnn_output_dim + self._n_proprio_a, actor_hidden_dims, num_actions, act)
 
-        # Critic: independent CNN encoder + projection + MLP
+
         cnn_c, flat_c = _cnn_encoder(img_channels, cnn_channels, img_height, img_width)
         self.critic_cnn = nn.Sequential(cnn_c, nn.Linear(flat_c, cnn_output_dim), copy.deepcopy(act))
         self.critic_mlp = _mlp(cnn_output_dim + self._n_proprio_c, critic_hidden_dims, 1, act)
@@ -114,7 +114,8 @@ class ActorCriticCNN(_Base):
 
     def _encode(self, obs: torch.Tensor, cnn: nn.Module, n_proprio: int) -> torch.Tensor:
         proprio = obs[:, :n_proprio]
-        img = obs[:, n_proprio:].reshape(-1, *self._img_shape)
+        c, h, w = self._img_shape
+        img = obs[:, n_proprio:].reshape(-1, h, w, c).permute(0, 3, 1, 2)
         return torch.cat([cnn(img), proprio], dim=-1)
 
     def _actor_fwd(self, obs):
@@ -157,12 +158,12 @@ class ActorCriticAsymmetric(_Base):
         self._img_shape = (img_channels, img_height, img_width)
         self._n_proprio = num_actor_obs - img_flat
 
-        # Actor: CNN encoder + MLP
+
         cnn, flat = _cnn_encoder(img_channels, cnn_channels, img_height, img_width)
         self.actor_cnn = nn.Sequential(cnn, nn.Linear(flat, cnn_output_dim), copy.deepcopy(act))
         self.actor_mlp = _mlp(cnn_output_dim + self._n_proprio, actor_hidden_dims, num_actions, act)
 
-        # Critic: pure MLP on privileged obs (no image)
+
         self.critic_mlp = _mlp(num_critic_obs, critic_hidden_dims, 1, act)
 
         self.std = nn.Parameter(init_noise_std * torch.ones(num_actions))
@@ -176,7 +177,8 @@ class ActorCriticAsymmetric(_Base):
 
     def _actor_fwd(self, obs):
         proprio = obs[:, :self._n_proprio]
-        img = obs[:, self._n_proprio:].reshape(-1, *self._img_shape)
+        c, h, w = self._img_shape
+        img = obs[:, self._n_proprio:].reshape(-1, h, w, c).permute(0, 3, 1, 2)
         return self.actor_mlp(torch.cat([self.actor_cnn(img), proprio], dim=-1))
 
     def _critic_fwd(self, critic_obs):

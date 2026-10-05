@@ -12,11 +12,15 @@ Usage:
 import argparse
 import sys
 import os
+import json
 
 from omni.isaac.lab.app import AppLauncher
 
 sys.path.insert(0, "source/standalone/workflows/rsl_rl")
 import cli_args  # isort: skip
+
+sys.path.insert(0, "source/standalone/workflows/visual_policy")
+from experiment import add_experiment_args, configure_experiment, save_metadata, check_checkpoint
 
 parser = argparse.ArgumentParser(description="Teacher/student distillation for needle lift.")
 parser.add_argument("--disable_fabric", action="store_true", default=False)
@@ -24,9 +28,9 @@ parser.add_argument("--num_envs", type=int, default=None)
 parser.add_argument("--task", type=str, default="Isaac-Lift-Needle-PSM-Distill-v0")
 parser.add_argument("--seed", type=int, default=None)
 parser.add_argument("--max_iterations", type=int, default=None)
-parser.add_argument("--device", type=str, default="cuda:0")
 parser.add_argument("--teacher_path", type=str, required=True, help="Path to teacher checkpoint (.pt).")
 parser.add_argument("--distill_coef", type=float, default=0.5, help="Weight of distillation loss.")
+add_experiment_args(parser)
 cli_args.add_rsl_rl_args(parser)
 AppLauncher.add_app_launcher_args(parser)
 args_cli, _ = parser.parse_known_args()
@@ -59,7 +63,7 @@ sys.path.insert(0, "source/standalone/workflows/visual_policy")
 from networks.actor_critic_cnn import ActorCriticAsymmetric
 from algorithms.distill_ppo import DistillPPO
 
-# Inject student class so OnPolicyRunner's eval() can resolve it.
+
 _runner_mod.ActorCriticAsymmetric = ActorCriticAsymmetric
 
 torch.backends.cuda.matmul.allow_tf32 = True
@@ -88,14 +92,16 @@ def _load_teacher(path: str, num_obs: int, num_actions: int, device: str) -> Act
 
 
 def main():
-    use_gpu = args_cli.device != "cpu"
     env_cfg: ManagerBasedRLEnvCfg = parse_env_cfg(
-        args_cli.task, use_gpu=use_gpu, num_envs=args_cli.num_envs, use_fabric=not args_cli.disable_fabric
+        args_cli.task, device=args_cli.device, num_envs=args_cli.num_envs, use_fabric=not args_cli.disable_fabric
     )
     agent_cfg: RslRlOnPolicyRunnerCfg = cli_args.parse_rsl_rl_cfg(args_cli.task, args_cli)
+    configure_experiment(env_cfg, args_cli)
+    env_cfg.seed = agent_cfg.seed
+    agent_cfg.device = args_cli.device
     agent_cfg.experiment_name = "needle_lift_distill"
 
-    # Student network: CNN actor + MLP critic.
+
     agent_cfg.policy.class_name = "ActorCriticAsymmetric"
     agent_cfg.policy.img_height = 128
     agent_cfg.policy.img_width = 128
@@ -110,7 +116,8 @@ def main():
     log_dir = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     if agent_cfg.run_name:
         log_dir += f"_{agent_cfg.run_name}"
-    log_dir = os.path.join(log_root_path, log_dir)
+    log_dir = args_cli.log_dir or os.path.join(log_root_path, log_dir)
+    save_metadata(log_dir, args_cli, agent_cfg.seed)
 
     if args_cli.max_iterations:
         agent_cfg.max_iterations = args_cli.max_iterations
@@ -122,13 +129,9 @@ def main():
     runner = OnPolicyRunner(env, agent_cfg.to_dict(), log_dir=log_dir, device=agent_cfg.device)
     runner.add_git_repo_to_log(__file__)
 
-    if agent_cfg.resume:
-        resume_path = get_checkpoint_path(log_root_path, agent_cfg.load_run, agent_cfg.load_checkpoint)
-        print(f"[INFO]: Loading student checkpoint from: {resume_path}")
-        runner.load(resume_path)
 
-    # Load teacher and replace runner's PPO with DistillPPO.
-    num_critic_obs = env.num_privileged_obs  # privileged obs dim = teacher input dim
+    num_critic_obs = env.num_privileged_obs
+    check_checkpoint(args_cli.teacher_path, args_cli, teacher=True)
     teacher = _load_teacher(args_cli.teacher_path, num_critic_obs, env.num_actions, agent_cfg.device)
 
     # Rebuild alg_cfg (class_name was already popped by runner.__init__).
@@ -161,6 +164,12 @@ def main():
         [env.num_actions],
     )
 
+    if agent_cfg.resume:
+        resume_path = get_checkpoint_path(log_root_path, agent_cfg.load_run, agent_cfg.load_checkpoint)
+        print(f"[INFO]: Loading student checkpoint from: {resume_path}")
+        check_checkpoint(resume_path, args_cli)
+        runner.load(resume_path)
+
     env.seed(agent_cfg.seed)
 
     dump_yaml(os.path.join(log_dir, "params", "env.yaml"), env_cfg)
@@ -169,6 +178,8 @@ def main():
     dump_pickle(os.path.join(log_dir, "params", "agent.pkl"), agent_cfg)
 
     runner.learn(num_learning_iterations=agent_cfg.max_iterations, init_at_random_ep_len=True)
+    with open(os.path.join(log_dir, "losses.json"), "w") as f:
+        json.dump(runner.alg.loss_history, f, indent=2)
     env.close()
 
 

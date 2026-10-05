@@ -27,6 +27,7 @@ class DistillPPO(PPO):
         for p in self.teacher.parameters():
             p.requires_grad_(False)
         self.distill_coef = distill_coef
+        self.loss_history = []
 
     def update(self):  # noqa: C901
         mean_value_loss = 0
@@ -57,7 +58,7 @@ class DistillPPO(PPO):
                 with torch.no_grad():
                     advantages_batch = (advantages_batch - advantages_batch.mean()) / (advantages_batch.std() + 1e-8)
 
-            # Forward passes
+
             self.actor_critic.act(obs_batch, masks=masks_batch, hidden_states=hid_states_batch[0])
             actions_log_prob_batch = self.actor_critic.get_actions_log_prob(actions_batch)
             value_batch = self.actor_critic.evaluate(
@@ -67,7 +68,7 @@ class DistillPPO(PPO):
             sigma_batch = self.actor_critic.action_std[:original_batch_size]
             entropy_batch = self.actor_critic.entropy[:original_batch_size]
 
-            # Adaptive learning rate via KL
+
             if self.desired_kl is not None and self.schedule == "adaptive":
                 with torch.inference_mode():
                     kl = torch.sum(
@@ -85,7 +86,7 @@ class DistillPPO(PPO):
                     for param_group in self.optimizer.param_groups:
                         param_group["lr"] = self.learning_rate
 
-            # Surrogate (PPO clip) loss
+
             ratio = torch.exp(actions_log_prob_batch - torch.squeeze(old_actions_log_prob_batch))
             surrogate = -torch.squeeze(advantages_batch) * ratio
             surrogate_clipped = -torch.squeeze(advantages_batch) * torch.clamp(
@@ -93,7 +94,7 @@ class DistillPPO(PPO):
             )
             surrogate_loss = torch.max(surrogate, surrogate_clipped).mean()
 
-            # Value loss
+
             if self.use_clipped_value_loss:
                 value_clipped = target_values_batch + (value_batch - target_values_batch).clamp(
                     -self.clip_param, self.clip_param
@@ -105,7 +106,7 @@ class DistillPPO(PPO):
             else:
                 value_loss = (returns_batch - value_batch).pow(2).mean()
 
-            # Distillation loss: student actor mean → teacher action mean
+
             with torch.no_grad():
                 teacher_mean = self.teacher.act_inference(critic_obs_batch[:original_batch_size])
             distill_loss = F.mse_loss(mu_batch, teacher_mean)
@@ -133,5 +134,7 @@ class DistillPPO(PPO):
         mean_entropy /= num_updates
         mean_distill_loss /= num_updates
         self.storage.clear()
+        self.loss_history.append({"value": mean_value_loss, "ppo": mean_surrogate_loss,
+                                  "entropy": mean_entropy, "distillation": mean_distill_loss})
 
         return mean_value_loss, mean_surrogate_loss, mean_entropy, mean_distill_loss, None
